@@ -71,6 +71,15 @@ def time_context(hour: Optional[int] = None) -> str:
     return f"{label}（{h:02d}:{now.minute:02d}）"
 
 
+FLAG_SUBTLE = (
+    "紅旗要藏得自然：①只用一個小細節、一句順口帶過的話，其餘全是正常的接話與關心；"
+    "②放在一段普通對話的中間或結尾，不要放在開頭、也不要用誇張的語氣或表情強調；"
+    "③不要同時堆疊親暱稱呼、甜言蜜語與紅旗，像一般人隨口說的那樣；"
+    "④不要解釋、不要自己圓場或暗示『這很不尋常』，玩家要自己察覺；"
+    "⑤這個紅旗聽起來要有『合理的藉口』，單看一句不一定有問題，放在整段關係裡才不對勁。"
+)
+
+
 class GameError(Exception):
     """可預期的玩法／請求錯誤。code 讓前端不必比對訊息字串（見 docs/api_contract.md）。"""
 
@@ -185,7 +194,22 @@ class Game:
         if skip_last_player:  # 有玩家新訊息時：先回應玩家剛說的話，再推進劇情
             rule = ("\n<reply_rule>\n先直接回應玩家最新這句話（回答他的問題、接他說的內容與情緒），"
                     "再依目前階段自然地推進劇情；不要無視玩家的話、不要自顧自重複上一段台詞。\n</reply_rule>")
-        return body + self._player_info_block(state.get("player_info")) + rule
+        return body + self._player_info_block(state.get("player_info")) + rule + self._flag_pacing_block(state)
+
+    @staticmethod
+    def _flag_pacing_block(state: dict) -> str:
+        """紅旗節奏：紅旗要混在正常對話裡，不能每句都是。看最近的 NPC 訊息決定這一則的規則。"""
+        npc = [m for m in state["messages"] if m["role"] == "npc"]
+        if not npc:
+            return ""
+        if npc[-1].get("red_flags"):
+            return ("\n<flag_pacing>\n上一則已經帶了紅旗。這一則**不要**出現任何紅旗：像一個正常、有溫度的人那樣自然聊天"
+                    "（接玩家的話、聊日常、表達好感或關心），red_flags 輸出 []。\n</flag_pacing>")
+        if len(npc) >= 2 and not npc[-2].get("red_flags"):
+            return ("\n<flag_pacing>\n最近兩則都沒有紅旗。這一則可以依目前階段帶出**一個**紅旗，red_flags 最多一個代碼。"
+                    + FLAG_SUBTLE + "\n</flag_pacing>")
+        return ("\n<flag_pacing>\n紅旗只是偶爾出現、混在正常對話裡：這一則多半以自然聊天為主，"
+                "沒有合適時機就輸出 red_flags: []；若帶紅旗，最多一個代碼。" + FLAG_SUBTLE + "\n</flag_pacing>")
 
     _AGE_RE = re.compile(r"我(?:今年)?\s*(\d{2})\s*歲")
 
